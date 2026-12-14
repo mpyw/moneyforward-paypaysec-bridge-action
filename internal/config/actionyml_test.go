@@ -21,14 +21,14 @@ import (
 // These tests are the rule, so it cannot drift.
 
 var (
-	inputHeadPattern = regexp.MustCompile(`(?m)^  ([a-z0-9-]+):$`)
-	actionEnvPattern = regexp.MustCompile(`(?m)^\s+([A-Z0-9_]+): \$\{\{ inputs\.([a-z0-9-]+) \}\}$`)
+	actionYMLInputHeadPattern = regexp.MustCompile(`(?m)^  ([a-z0-9-]+):$`)
+	actionYMLEnvPattern       = regexp.MustCompile(`(?m)^\s+([A-Z0-9_]+): \$\{\{ inputs\.([a-z0-9-]+) \}\}$`)
 )
 
-// optional are inputs a caller may leave out. Listed rather than inferred: an
-// input silently exempting itself from `required: true` is how a credential
-// would come through empty.
-var optional = map[string]bool{
+// optionalActionYMLInputs are inputs a caller may leave out. Listed rather
+// than inferred: an input silently exempting itself from `required: true` is
+// how a credential would come through empty.
+var optionalActionYMLInputs = map[string]bool{
 	"go-version-file":           true,
 	"allow-emptying-categories": true,
 
@@ -50,24 +50,24 @@ var optional = map[string]bool{
 	"manulife-acquisition-yen":       true,
 }
 
-// notEnvironment are inputs that never reach the environment.
-var notEnvironment = map[string]bool{"go-version-file": true}
+// actionYMLNonEnvInputs are inputs that never reach the environment.
+var actionYMLNonEnvInputs = map[string]bool{"go-version-file": true}
 
-// envNameFor is the rule, as a function.
-func envNameFor(input string) string {
+// envNameForActionYMLInput is the rule, as a function.
+func envNameForActionYMLInput(input string) string {
 	return strings.ToUpper(strings.ReplaceAll(input, "-", "_"))
 }
 
 func TestActionEnvNamesFollowTheInputNames(t *testing.T) {
 	body := readActionYML(t)
 
-	pairs := actionEnvPattern.FindAllStringSubmatch(body, -1)
+	pairs := actionYMLEnvPattern.FindAllStringSubmatch(body, -1)
 	if len(pairs) == 0 {
 		t.Fatal("no `NAME: ${{ inputs.x }}` mappings found in action.yml; the parser or the file changed")
 	}
 	for _, m := range pairs {
 		env, input := m[1], m[2]
-		if want := envNameFor(input); env != want {
+		if want := envNameForActionYMLInput(input); env != want {
 			t.Errorf("action.yml maps %s to %s; the rule says %s", input, env, want)
 		}
 	}
@@ -81,11 +81,11 @@ func TestActionEnvNamesFollowTheInputNames(t *testing.T) {
 // by hand and fails for everyone using the action as documented.
 func TestEveryCredentialInputIsRead(t *testing.T) {
 	declared := map[string]bool{}
-	for name := range inputs(t) {
-		if notEnvironment[name] {
+	for name := range actionYMLInputs(t) {
+		if actionYMLNonEnvInputs[name] {
 			continue
 		}
-		declared[envNameFor(name)] = true
+		declared[envNameForActionYMLInput(name)] = true
 	}
 
 	read := map[string]bool{}
@@ -110,8 +110,8 @@ func TestEveryCredentialInputIsRead(t *testing.T) {
 // `required: true` produces: the action runs, the variable is empty, and the
 // run fails at whichever step first needs it rather than at its declaration.
 func TestEveryCredentialInputIsRequired(t *testing.T) {
-	for name, body := range inputs(t) {
-		if optional[name] {
+	for name, body := range actionYMLInputs(t) {
+		if optionalActionYMLInputs[name] {
 			continue
 		}
 		if !strings.Contains(body, "required: true") {
@@ -121,12 +121,13 @@ func TestEveryCredentialInputIsRequired(t *testing.T) {
 	}
 }
 
-// inputs returns each input in action.yml and the body of its declaration.
+// actionYMLInputs returns each input in action.yml and the body of its
+// declaration.
 //
 // Scoped to the inputs block on purpose. A pattern loose enough to run over the
 // whole file also matches `steps:` under `runs:`, which is how the first
 // version of this test reported that the action declares an input called STEPS.
-func inputs(t *testing.T) map[string]string {
+func actionYMLInputs(t *testing.T) map[string]string {
 	t.Helper()
 	body := readActionYML(t)
 
@@ -137,7 +138,7 @@ func inputs(t *testing.T) map[string]string {
 	}
 	block := body[start:end]
 
-	heads := inputHeadPattern.FindAllStringSubmatchIndex(block, -1)
+	heads := actionYMLInputHeadPattern.FindAllStringSubmatchIndex(block, -1)
 	if len(heads) == 0 {
 		t.Fatal("no inputs found in action.yml; the parser or the file changed")
 	}

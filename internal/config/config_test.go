@@ -9,14 +9,15 @@ import (
 	"github.com/mpyw/moneyforward-paypaysec-bridge-action/v3/internal/config"
 )
 
-// setAll gives every required variable a value, so a test can then remove one.
+// setBaseConfig gives every required variable a value, so a test can then
+// remove one.
 //
 // It also clears every retired name. These tests run in a developer's shell,
 // where direnv has already exported the real credentials — including, for as
 // long as the rename is in flight, MONEYFORWARD_ASSET_ID. Leaving it in place
 // made half of these fail against a value nothing here had set, with an error
 // about two names disagreeing.
-func setAll(t *testing.T) {
+func setBaseConfig(t *testing.T) {
 	t.Helper()
 	for _, name := range secret.Required {
 		t.Setenv(string(name), "value-of-"+string(name))
@@ -27,12 +28,12 @@ func setAll(t *testing.T) {
 	// One source, so a run is configured at all. Every source is optional but
 	// having none is refused, so the baseline for these tests is the one every
 	// existing caller has.
-	setSource(t, "paypaysec")
-	clearSource(t, "manulife")
+	setConfigSource(t, "paypaysec")
+	clearConfigSource(t, "manulife")
 }
 
-// setSource gives every variable of one source a value.
-func setSource(t *testing.T, id string) {
+// setConfigSource gives every variable of one source a value.
+func setConfigSource(t *testing.T, id string) {
 	t.Helper()
 	for _, provider := range secret.Providers {
 		if provider.ID != id {
@@ -44,9 +45,9 @@ func setSource(t *testing.T, id string) {
 	}
 }
 
-// clearSource removes one source's variables, which a developer's direnv has
-// already exported. See setAll.
-func clearSource(t *testing.T, id string) {
+// clearConfigSource removes one source's variables, which a developer's
+// direnv has already exported. See setBaseConfig.
+func clearConfigSource(t *testing.T, id string) {
 	t.Helper()
 	for _, provider := range secret.Providers {
 		if provider.ID != id {
@@ -63,9 +64,9 @@ func clearSource(t *testing.T, id string) {
 	}
 }
 
-// sourceIn is one configured source, or a failure naming what was there
-// instead.
-func sourceIn(t *testing.T, c config.Config, id string) config.Source {
+// sourceInConfig is one configured source, or a failure naming what was
+// there instead.
+func sourceInConfig(t *testing.T, c config.Config, id string) config.Source {
 	t.Helper()
 	src, ok := c.Source(id)
 	if !ok {
@@ -79,7 +80,7 @@ func sourceIn(t *testing.T, c config.Config, id string) config.Source {
 }
 
 func TestLoad(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	t.Setenv(config.GmailCredentials, `{"type":"authorized_user"}`)
 	t.Setenv(config.CI, "true")
 
@@ -87,7 +88,7 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	pp := sourceIn(t, c, "paypaysec")
+	pp := sourceInConfig(t, c, "paypaysec")
 	if pp.Login.Username != "value-of-PAYPAYSEC_USERNAME" ||
 		pp.Login.Password != "value-of-PAYPAYSEC_PASSWORD" {
 		t.Errorf("paypaysec login = %+v", pp.Login)
@@ -107,7 +108,7 @@ func TestLoad(t *testing.T) {
 // TestLoadNamesEveryMissingVariable: a misconfigured run should take one round
 // trip to fix, not one per variable.
 func TestLoadNamesEveryMissingVariable(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	t.Setenv(string(secret.MoneyForwardEmail), "")
 	t.Setenv(string(secret.MoneyForwardPass), "")
 
@@ -128,7 +129,7 @@ func TestLoadNamesEveryMissingVariable(t *testing.T) {
 // TestLoadRefusesBeforeReturningAnything keeps a half-populated Config from
 // reaching a caller that only checks err on the paths it expects to fail.
 func TestLoadRefusesBeforeReturningAnything(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	t.Setenv(string(secret.MoneyForwardPass), "")
 
 	c, err := config.Load()
@@ -143,7 +144,7 @@ func TestLoadRefusesBeforeReturningAnything(t *testing.T) {
 // TestGmailCredentialsAreOptional: absent means "fall back to the local file",
 // which is how a laptop runs it.
 func TestGmailCredentialsAreOptional(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	t.Setenv(config.GmailCredentials, "")
 
 	c, err := config.Load()
@@ -171,7 +172,7 @@ func TestMissingChecksOnlyWhatItWasAsked(t *testing.T) {
 // reads. The drift it guards against once had a setup command and the job
 // keeping two lists; the command is gone and action.yml is the second list now.
 func TestEveryRequiredSecretIsLoaded(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	for _, name := range secret.Required {
 		t.Run(string(name), func(t *testing.T) {
 			t.Setenv(string(name), "")
@@ -189,7 +190,7 @@ func TestEveryRequiredSecretIsLoaded(t *testing.T) {
 // project has been through that once already.
 
 func TestLoadAcceptsTheRetiredAssetIDName(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	t.Setenv(string(secret.PayPaySecAssetID), "")
 	t.Setenv(string(secret.LegacyAssetID), "from-the-old-name")
 
@@ -197,7 +198,7 @@ func TestLoadAcceptsTheRetiredAssetIDName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v — the old name should still work", err)
 	}
-	if got := sourceIn(t, c, "paypaysec").AssetID; got != "from-the-old-name" {
+	if got := sourceInConfig(t, c, "paypaysec").AssetID; got != "from-the-old-name" {
 		t.Errorf("AssetID = %q", got)
 	}
 	if len(c.Deprecated) != 1 || c.Deprecated[0] != secret.LegacyAssetID {
@@ -213,7 +214,7 @@ func TestLoadAcceptsTheRetiredAssetIDName(t *testing.T) {
 // them, so the two names holding different values has to stop the run rather
 // than resolve to whichever was checked first.
 func TestLoadRefusesTwoAssetIDNamesThatDisagree(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	t.Setenv(string(secret.PayPaySecAssetID), "one-account")
 	t.Setenv(string(secret.LegacyAssetID), "another-account")
 
@@ -231,7 +232,7 @@ func TestLoadRefusesTwoAssetIDNamesThatDisagree(t *testing.T) {
 // TestLoadAcceptsTheTwoNamesAgreeing: the same value under both is somebody
 // mid-migration, not a mistake.
 func TestLoadAcceptsTheTwoNamesAgreeing(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	t.Setenv(string(secret.PayPaySecAssetID), "one-account")
 	t.Setenv(string(secret.LegacyAssetID), "one-account")
 
@@ -239,7 +240,7 @@ func TestLoadAcceptsTheTwoNamesAgreeing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if got := sourceIn(t, c, "paypaysec").AssetID; got != "one-account" {
+	if got := sourceInConfig(t, c, "paypaysec").AssetID; got != "one-account" {
 		t.Errorf("AssetID = %q", got)
 	}
 	if len(c.Deprecated) != 0 {
@@ -278,9 +279,9 @@ func TestEveryLegacyNameReplacesSomethingReal(t *testing.T) {
 // It has to name what a source is, too. "No source is configured" is only
 // actionable if the reader is told which sets of variables would make one.
 func TestLoadRefusesARunWithNoSource(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	for _, provider := range secret.Providers {
-		clearSource(t, provider.ID)
+		clearConfigSource(t, provider.ID)
 	}
 	for old := range secret.Legacy {
 		t.Setenv(string(old), "")
@@ -303,12 +304,12 @@ func TestLoadRefusesARunWithNoSource(t *testing.T) {
 // like part of the program. Somebody who holds only an insurance contract has a
 // perfectly ordinary configuration.
 func TestLoadWithOnlyTheOptionalSource(t *testing.T) {
-	setAll(t)
-	clearSource(t, "paypaysec")
+	setBaseConfig(t)
+	clearConfigSource(t, "paypaysec")
 	for old := range secret.Legacy {
 		t.Setenv(string(old), "")
 	}
-	setSource(t, "manulife")
+	setConfigSource(t, "manulife")
 
 	c, err := config.Load()
 	if err != nil {
@@ -326,7 +327,7 @@ func TestLoadWithOnlyTheOptionalSource(t *testing.T) {
 // directly, that caller's PayPay 証券 source would read as partly configured —
 // a hard failure, for exactly the people the alias exists to protect.
 func TestTheRetiredNameSatisfiesItsSource(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	t.Setenv(string(secret.PayPaySecAssetID), "")
 	t.Setenv(string(secret.LegacyAssetID), "from-the-old-name")
 
@@ -334,7 +335,7 @@ func TestTheRetiredNameSatisfiesItsSource(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v — the old name has to complete the source", err)
 	}
-	if got := sourceIn(t, c, "paypaysec").AssetID; got != "from-the-old-name" {
+	if got := sourceInConfig(t, c, "paypaysec").AssetID; got != "from-the-old-name" {
 		t.Errorf("AssetID = %q", got)
 	}
 }
@@ -345,7 +346,7 @@ func TestTheRetiredNameSatisfiesItsSource(t *testing.T) {
 // one's are deleted.
 
 func TestLoadWithoutTheOptionalSource(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 
 	c, err := config.Load()
 	if err != nil {
@@ -358,7 +359,7 @@ func TestLoadWithoutTheOptionalSource(t *testing.T) {
 }
 
 func TestLoadWithTheOptionalSource(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	t.Setenv(string(secret.ManulifeUsername), "someone@example.com")
 	t.Setenv(string(secret.ManulifePassword), "a-password")
 	t.Setenv(string(secret.ManulifeAssetID), "an-account")
@@ -368,7 +369,7 @@ func TestLoadWithTheOptionalSource(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	ml := sourceIn(t, c, "manulife")
+	ml := sourceInConfig(t, c, "manulife")
 	if ml.AssetID != "an-account" {
 		t.Errorf("AssetID = %q", ml.AssetID)
 	}
@@ -388,7 +389,7 @@ func TestLoadWithTheOptionalSource(t *testing.T) {
 // its figure quietly stops being updated. A stale figure nobody is told about
 // is worse than a failure, because a failure sends mail.
 func TestLoadRefusesAPartlyConfiguredSource(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	t.Setenv(string(secret.ManulifeUsername), "someone@example.com")
 
 	_, err := config.Load()
@@ -410,7 +411,7 @@ func TestLoadRefusesAPartlyConfiguredSource(t *testing.T) {
 // profit of exactly zero, which is wrong — but not a reason to refuse to record
 // the valuation, which is right.
 func TestAcquisitionYenIsOptionalWithinTheSource(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	t.Setenv(string(secret.ManulifeUsername), "someone@example.com")
 	t.Setenv(string(secret.ManulifePassword), "a-password")
 	t.Setenv(string(secret.ManulifeAssetID), "an-account")
@@ -419,7 +420,7 @@ func TestAcquisitionYenIsOptionalWithinTheSource(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if got := sourceIn(t, c, "manulife").AcquisitionYen; got != 0 {
+	if got := sourceInConfig(t, c, "manulife").AcquisitionYen; got != 0 {
 		t.Errorf("AcquisitionYen = %d, want it optional within a configured source", got)
 	}
 }
@@ -430,7 +431,7 @@ func TestAcquisitionYenIsOptionalWithinTheSource(t *testing.T) {
 // as absent would record a profit of exactly zero while saying nothing about
 // the comma.
 func TestAcquisitionYenRefusesWhatItCannotRead(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	t.Setenv(string(secret.ManulifeUsername), "someone@example.com")
 	t.Setenv(string(secret.ManulifePassword), "a-password")
 	t.Setenv(string(secret.ManulifeAssetID), "an-account")
@@ -448,7 +449,7 @@ func TestAcquisitionYenRefusesWhatItCannotRead(t *testing.T) {
 // is the failure mode the all-or-nothing rule exists to prevent, arriving
 // through the one variable the rule was not looking at.
 func TestAcquisitionYenAloneIsAPartlyConfiguredSource(t *testing.T) {
-	setAll(t)
+	setBaseConfig(t)
 	t.Setenv(string(secret.ManulifeAcquisitionYen), "4000000")
 
 	_, err := config.Load()
@@ -463,8 +464,8 @@ func TestAcquisitionYenAloneIsAPartlyConfiguredSource(t *testing.T) {
 // TestAcquisitionYenRefusesANegative: a cost basis below zero becomes a profit
 // larger than the holding, which is a plausible number.
 func TestAcquisitionYenRefusesANegative(t *testing.T) {
-	setAll(t)
-	setSource(t, "manulife")
+	setBaseConfig(t)
+	setConfigSource(t, "manulife")
 	t.Setenv(string(secret.ManulifeAcquisitionYen), "-4000000")
 
 	if _, err := config.Load(); err == nil {
@@ -478,8 +479,8 @@ func TestAcquisitionYenRefusesANegative(t *testing.T) {
 // deletes what it does not recognise. The coverage check would stop it, in
 // terms that say nothing about the cause.
 func TestLoadRefusesTwoSourcesSharingOneAccount(t *testing.T) {
-	setAll(t)
-	setSource(t, "manulife")
+	setBaseConfig(t)
+	setConfigSource(t, "manulife")
 	t.Setenv(string(secret.PayPaySecAssetID), "one-account")
 	t.Setenv(string(secret.ManulifeAssetID), "one-account")
 
