@@ -33,7 +33,7 @@ import (
 // the body reads "AB-123456", and an unanchored \d{6} against a longer run of
 // digits elsewhere in the mail would happily return the wrong six.
 //
-//declscope:shared // file_test.go checks the empty spec falls back to it
+//declscope:shared(test) // file_test.go checks the empty spec falls back to it
 var defaultCodePattern = regexp.MustCompile(`\b(\d{6})\b`)
 
 // MailSpec describes where one service's code arrives and how to read it.

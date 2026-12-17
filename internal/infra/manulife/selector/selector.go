@@ -241,7 +241,7 @@ const (
 	LabelPolicyNumber = "種類-証券番号"
 	LabelStatus       = "契約状況"
 	StatusInForce     = "契約継続中"
-	//declscope:shared // label_test.go trims labels against it
+	//declscope:shared(test) // label_test.go trims labels against it
 	labelProductName = "商品名"
 )
 

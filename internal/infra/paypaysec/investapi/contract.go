@@ -34,7 +34,7 @@ const (
 	appInit = "/v2/invest/brand/pc_invest_init"
 	//declscope:shared // account.go asks the info endpoint directly
 	appInfo = "/v2/invest/brand/pc_invest_info"
-	//declscope:shared // account_test drives the gate against this endpoint
+	//declscope:shared(test) // account_test drives the gate against this endpoint
 	miniTop  = "/v3/invest/brand/pc_invest_top"
 	miniInit = "/v3/invest/brand/pc_invest_init"
 
