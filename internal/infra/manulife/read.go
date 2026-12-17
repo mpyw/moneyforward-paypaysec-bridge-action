@@ -85,11 +85,15 @@ func (c Card) InForce() bool {
 }
 
 // contractList is what the page script reports for the list page.
+//
+//declscope:shared(test) // script_test.go decodes the page script into it
 type contractList struct {
 	Cards []Card `json:"cards"`
 }
 
 // policyPage is what the page script reports for a detail page.
+//
+//declscope:shared(test) // script_test.go decodes the page script into it
 type policyPage struct {
 	Summary []Pair `json:"summary"`
 	Rows    []Pair `json:"rows"`
@@ -471,6 +475,8 @@ func clickCardFor(ctx context.Context, number string) error {
 // so a lookup that took the first would be reporting whichever section the
 // markup happened to put first. The extraction already drops what the browser
 // is not showing; this catches the case where two are.
+//
+//declscope:shared(test) // script_test.go reads the extracted rows with it
 func field(pairs []Pair, label string) (string, error) {
 	value, err := optionalField(pairs, label)
 	if err != nil {
@@ -483,6 +489,8 @@ func field(pairs []Pair, label string) (string, error) {
 }
 
 // optionalField is [field] but treats absence as an empty string.
+//
+//declscope:shared(test) // script_test.go reads the extracted rows with it
 func optionalField(pairs []Pair, label string) (string, error) {
 	var found string
 	var count int

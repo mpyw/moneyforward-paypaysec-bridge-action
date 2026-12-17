@@ -96,7 +96,7 @@ API から読む理由」節）。他の 6 件は jQuery のサーバレンダ�
 持たないため、ページから読む。
 
 `Target.ViaAPI` がその分岐で、同一 URL に 2 件並んだら API 経由であることを
-`target_test.go` が要求する。
+`selector_test.go` が要求する。
 
 ### 3 ルート照合
 
@@ -381,7 +381,7 @@ mfpp gmail …             # authorize / check / search
 
 **`Providers` と `provideBridges` の case は一致していなければならない。**
 片方だけ足すと「設定されているのに読まれないソース」ができる——実行は成功し、
-その口座は触られず、数字だけ静かに古くなる。`bridges_test.go` が両方向を見ている。
+その口座は触られず、数字だけ静かに古くなる。`providers_test.go` が両方向を見ている。
 
 必須名の一覧は `domain/secret`。`config_test.go` が domain と `Load` を突き合わせ、
 `actionyml_test.go` が `action.yml` と突き合わせる。**3 者のどれかがずれたら落ちる。**

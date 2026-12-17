@@ -1,6 +1,3 @@
-// Exercises the writing core.
-//
-//declscope:core
 package manualasset
 
 import (
@@ -384,5 +381,103 @@ func TestWriterUpdateAndDelete(t *testing.T) {
 	}
 	if len(fake.malformed) > 0 || len(fake.badToken) > 0 {
 		t.Errorf("the real site would have ignored these: %v %v", fake.malformed, fake.badToken)
+	}
+}
+
+// TestWriterPicksTheCreateForm is the regression that matters most here: the
+// page carries several forms, and taking the first authenticity_token gets the
+// write treated as forged. Rails answers that by nullifying the session and
+// redirecting to sign-in, which is indistinguishable from an expired login.
+func TestWriterPicksTheCreateForm(t *testing.T) {
+	w, err := accountServing(t, accountPageHTML("")).Writer(t.Context())
+	if err != nil {
+		t.Fatalf("Writer() error = %v", err)
+	}
+	if w.Token != "CREATE-TOKEN" {
+		t.Errorf("Token = %q, want the create form's own token", w.Token)
+	}
+	if w.MetaToken != "PAGE-TOKEN" {
+		t.Errorf("MetaToken = %q, want the page-level token deletes need", w.MetaToken)
+	}
+	if w.SubAssetID != "SUBACC-HASH" {
+		t.Errorf("SubAssetID = %q", w.SubAssetID)
+	}
+	if w.SubAccountLabel != "PayPay証券" {
+		t.Errorf("SubAccountLabel = %q", w.SubAccountLabel)
+	}
+	if w.Account.AssetID != "ASSET-HASH" {
+		t.Errorf("the writer is not bound to the account it was read from: %q", w.Account.AssetID)
+	}
+}
+
+func TestWriterRejectsAnUnauthenticatedPage(t *testing.T) {
+	_, err := accountServing(t, `<html><body>ログイン</body></html>`).Writer(t.Context())
+	if err == nil {
+		t.Fatal("Writer() succeeded on a page with no create form")
+	}
+}
+
+func TestRejectionReason(t *testing.T) {
+	tests := []struct {
+		name string
+		html string
+		want string
+	}{
+		{
+			name: "validation message",
+			html: `<div class="alert alert-error">名称は20文字以内でお願いします</div>`,
+			want: "名称は20文字以内でお願いします",
+		},
+		{
+			name: "tags and whitespace are stripped",
+			html: "<div class=\"error\">\n  名称は<b>20文字</b>以内\n</div>",
+			want: "名称は20文字以内",
+		},
+		{
+			name: "no error block",
+			html: `<div class="alert alert-success">資産を登録しました</div>`,
+			want: "",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := (Response{Body: []byte(tt.html)}).RejectionReason(); got != tt.want {
+				t.Errorf("RejectionReason() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestRejectionReasonReportsEveryBlock is why this returns all of them.
+//
+// The account page carries an unrelated transfer-form error on every render, so
+// taking the first match makes the answer depend on where the site happens to
+// put each block — the useful one was quoted only when it came first, which is
+// an ordering nothing has confirmed against the live page.
+func TestRejectionReasonReportsEveryBlock(t *testing.T) {
+	const noise = "振替元と振替先のどちらかは必ず選択してください。"
+	const real = "名称は20文字以内でお願いします"
+
+	for _, order := range []string{noise + "|" + real, real + "|" + noise} {
+		first, second, _ := strings.Cut(order, "|")
+		body := `<div class="alert alert-error">` + first + `</div>` +
+			`<div class="alert alert-error">` + second + `</div>`
+
+		got := (Response{Body: []byte(body)}).RejectionReason()
+		if !strings.Contains(got, real) {
+			t.Errorf("with %q first, the reason %q was dropped: %q", first, real, got)
+		}
+	}
+}
+
+// TestRejectionReasonDeduplicates keeps the same message from being repeated
+// when the page renders it in more than one place.
+func TestRejectionReasonDeduplicates(t *testing.T) {
+	const msg = "名称は20文字以内でお願いします"
+	body := `<div class="alert alert-error">` + msg + `</div>` +
+		`<div class="error">` + msg + `</div>`
+
+	if got := (Response{Body: []byte(body)}).RejectionReason(); got != msg {
+		t.Errorf("RejectionReason() = %q, want it said once", got)
 	}
 }

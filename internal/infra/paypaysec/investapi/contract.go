@@ -30,12 +30,15 @@ const (
 	// borrowing its session.
 	pagePath = "/investment_trust/"
 
-	appTop  = "/v2/invest/brand/pc_invest_top"
+	//declscope:shared(test) // stub_test.go serves it
+	appTop = "/v2/invest/brand/pc_invest_top"
+	//declscope:shared(test) // stub_test.go serves it
 	appInit = "/v2/invest/brand/pc_invest_init"
 	//declscope:shared // account.go asks the info endpoint directly
 	appInfo = "/v2/invest/brand/pc_invest_info"
 	//declscope:shared(test) // account_test drives the gate against this endpoint
-	miniTop  = "/v3/invest/brand/pc_invest_top"
+	miniTop = "/v3/invest/brand/pc_invest_top"
+	//declscope:shared(test) // stub_test.go serves it
 	miniInit = "/v3/invest/brand/pc_invest_init"
 
 	// appIDApp and appIDMiniApp select the bucket. The path already implies it;

@@ -1,6 +1,3 @@
-// Exercises the reading core against a served fake of the site.
-//
-//declscope:core
 package manulife
 
 import (
@@ -31,7 +28,7 @@ import (
 // A loopback server rather than the in-memory one: Chrome dials this from
 // another process, so there has to be a port.
 
-// listPage is a contract list shaped like the real one in the way that matters:
+// cardListPage is a contract list shaped like the real one in the way that matters:
 // the card opens itself through a named function defined by one of the page's
 // scripts, and that script arrives after the cards do.
 //
@@ -40,7 +37,7 @@ import (
 // the handler, which goes to window.onerror rather than to whoever dispatched
 // the click — so the click reports success and nothing happens. Three attempts
 // at fixing the click were really chasing this.
-const listPage = `<!doctype html><meta charset="utf-8"><title>list</title><body>
+const cardListPage = `<!doctype html><meta charset="utf-8"><title>list</title><body>
 <div class="c-card-wrap">
   <div class="c-card c-card--v1"
        onclick="RedirectToPageOrFFFModal('/policyinquiry?id=fresh-token');return false;">
@@ -60,9 +57,9 @@ setTimeout(function () {
 </script>
 </body>`
 
-// detailPage is what that click has to land on. The figures are invented and
+// cardDetailPage is what that click has to land on. The figures are invented and
 // chosen so the two routes agree: 10,000.00 at 150.00 is 1,500,000.
-const detailPage = `<!doctype html><meta charset="utf-8"><title>契約詳細</title><body>
+const cardDetailPage = `<!doctype html><meta charset="utf-8"><title>契約詳細</title><body>
 <div class="policySummary c-box-v1 clearfix">
   <div class="row row-margin">
     <div class="col-md-5">種類-証券番号:</div><div class="bold col-md-7">000-0000000</div>
@@ -80,8 +77,8 @@ const detailPage = `<!doctype html><meta charset="utf-8"><title>契約詳細</ti
 </body>`
 
 func TestReadCardOpensTheContractBehindTheCard(t *testing.T) {
-	ctx, url := servingSite(t, nil)
-	openList(t, ctx, url)
+	ctx, url := servingCardSite(t, nil)
+	openCardList(t, ctx, url)
 
 	cards, err := Cards(ctx)
 	if err != nil {
@@ -118,9 +115,9 @@ func TestReadCardOpensTheContractBehindTheCard(t *testing.T) {
 // arrives belongs to a different one, every figure below it would be recorded
 // against the wrong contract.
 func TestReadCardRefusesTheWrongContract(t *testing.T) {
-	swapped := strings.Replace(detailPage, "000-0000000", "999-9999999", 1)
-	ctx, url := servingSite(t, map[string]string{"/policyinquiry": swapped})
-	openList(t, ctx, url)
+	swapped := strings.Replace(cardDetailPage, "000-0000000", "999-9999999", 1)
+	ctx, url := servingCardSite(t, map[string]string{"/policyinquiry": swapped})
+	openCardList(t, ctx, url)
 
 	cards, err := Cards(ctx)
 	if err != nil {
@@ -140,10 +137,10 @@ func TestReadCardRefusesTheWrongContract(t *testing.T) {
 func TestReadCardSaysWhatItWasWaitingFor(t *testing.T) {
 	// The handler exists and does nothing, which is a click that lands and goes
 	// nowhere — as distinct from a handler that is not there yet.
-	stuck := strings.Replace(listPage,
+	stuck := strings.Replace(cardListPage,
 		`RedirectToPageOrFFFModal('/policyinquiry?id=fresh-token')`, "void 0", 1)
-	ctx, url := servingSite(t, map[string]string{"/": stuck})
-	openList(t, ctx, url)
+	ctx, url := servingCardSite(t, map[string]string{"/": stuck})
+	openCardList(t, ctx, url)
 
 	cards, err := Cards(ctx)
 	if err != nil {
@@ -180,16 +177,16 @@ func TestReadCardSaysWhatItWasWaitingFor(t *testing.T) {
 // "the contract is not in the list" is only actionable alongside which list was
 // being looked at.
 func TestReadCardSaysWhereTheBrowserWas(t *testing.T) {
-	other := strings.Replace(listPage, "000-0000000", "111-1111111", 1)
-	ctx, url := servingSite(t, map[string]string{"/relisted": other})
-	openList(t, ctx, url)
+	other := strings.Replace(cardListPage, "000-0000000", "111-1111111", 1)
+	ctx, url := servingCardSite(t, map[string]string{"/relisted": other})
+	openCardList(t, ctx, url)
 
 	cards, err := Cards(ctx)
 	if err != nil {
 		t.Fatalf("Cards() = %v", err)
 	}
 	// The list is re-rendered, and this contract is no longer on it.
-	openList(t, ctx, url+"/relisted")
+	openCardList(t, ctx, url+"/relisted")
 
 	_, err = ReadCard(ctx, cards[0])
 	if err == nil {
@@ -212,9 +209,9 @@ func TestReadCardSaysWhereTheBrowserWas(t *testing.T) {
 // run has to do is say that — rather than click something that cannot respond
 // and then blame the wait for the page that never came.
 func TestReadCardWaitsForTheListsOwnClickHandler(t *testing.T) {
-	never := strings.Replace(listPage, "}, 800);", "}, 600000);", 1)
-	ctx, url := servingSite(t, map[string]string{"/": never})
-	openList(t, ctx, url)
+	never := strings.Replace(cardListPage, "}, 800);", "}, 600000);", 1)
+	ctx, url := servingCardSite(t, map[string]string{"/": never})
+	openCardList(t, ctx, url)
 
 	cards, err := Cards(ctx)
 	if err != nil {
@@ -234,15 +231,15 @@ func TestReadCardWaitsForTheListsOwnClickHandler(t *testing.T) {
 	}
 }
 
-// servingSite starts a loopback site and a browser, with overrides replacing
+// servingCardSite starts a loopback site and a browser, with overrides replacing
 // the default page for a path.
-func servingSite(t *testing.T, overrides map[string]string) (context.Context, string) {
+func servingCardSite(t *testing.T, overrides map[string]string) (context.Context, string) {
 	t.Helper()
 	if !chromeAvailable() {
 		t.Skip("no Chrome on PATH")
 	}
 
-	pages := map[string]string{"/": listPage, "/policyinquiry": detailPage}
+	pages := map[string]string{"/": cardListPage, "/policyinquiry": cardDetailPage}
 	maps.Copy(pages, overrides)
 
 	srv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -269,8 +266,8 @@ func servingSite(t *testing.T, overrides map[string]string) (context.Context, st
 	return bctx, srv.URL
 }
 
-// openList puts the browser where a completed sign-in leaves it.
-func openList(t *testing.T, ctx context.Context, url string) {
+// openCardList puts the browser where a completed sign-in leaves it.
+func openCardList(t *testing.T, ctx context.Context, url string) {
 	t.Helper()
 	if err := chromedp.Do(ctx, chromedp.Navigate(url)); err != nil {
 		t.Fatalf("navigate: %v", err)

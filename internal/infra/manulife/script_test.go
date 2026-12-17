@@ -1,12 +1,8 @@
-// Exercises the extraction scripts against the reading core.
-//
-//declscope:core
 package manulife
 
 import (
 	"context"
 	"encoding/json"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +24,7 @@ import (
 // rather than around what the markup looks like at rest: sections the customer
 // does not hold, the same label twice, and one label punctuated two ways.
 
-// listHTML is the contract list, including a card the page is not showing.
+// listHTMLForScripts is the contract list, including a card the page is not showing.
 //
 // The site renders parts of its chrome twice — once for wide screens and once
 // for narrow — so "in the markup" and "on the page" are different questions,
@@ -37,7 +33,7 @@ import (
 // Note the full-width colon after 種類-証券番号 and the space before the
 // half-width one after 契約状況. Both are as the live page writes them, and both
 // are why labels are compared through TrimLabel.
-const listHTML = `<!doctype html><meta charset="utf-8"><title>fixture</title><body>
+const listHTMLForScripts = `<!doctype html><meta charset="utf-8"><title>fixture</title><body>
 <div class="c-card-wrap">
   <div class="c-card c-card--v1">
     <div class="c-card__head"><div class="c-card__brand">
@@ -63,7 +59,7 @@ const listHTML = `<!doctype html><meta charset="utf-8"><title>fixture</title><bo
 
 func TestExtractContracts(t *testing.T) {
 	var list contractList
-	runScript(t, listHTML, mustExtractContracts(t), &list)
+	runScript(t, listHTMLForScripts, mustContractsScript(t), &list)
 
 	if len(list.Cards) != 1 {
 		t.Fatalf("cards = %d, want 1 — the hidden card is in the markup and not on the page: %+v",
@@ -88,11 +84,11 @@ func TestExtractContracts(t *testing.T) {
 
 // TestExtractContractsOnALapsedContract: the status is read, not assumed.
 func TestExtractContractsOnALapsedContract(t *testing.T) {
-	html := strings.Replace(listHTML, "<td class=\"tdCss\">契約継続中</td>",
+	html := strings.Replace(listHTMLForScripts, "<td class=\"tdCss\">契約継続中</td>",
 		"<td class=\"tdCss\">消滅</td>", 1)
 
 	var list contractList
-	runScript(t, html, mustExtractContracts(t), &list)
+	runScript(t, html, mustContractsScript(t), &list)
 	if len(list.Cards) != 1 {
 		t.Fatalf("cards = %d, want 1", len(list.Cards))
 	}
@@ -101,7 +97,7 @@ func TestExtractContractsOnALapsedContract(t *testing.T) {
 	}
 }
 
-// policyHTML is a contract's detail page, including a section for a product
+// policyHTMLForScripts is a contract's detail page, including a section for a product
 // this contract is not.
 //
 // That section is real: the live page carried a 変額保険 block, with a
@@ -112,7 +108,7 @@ func TestExtractContractsOnALapsedContract(t *testing.T) {
 //
 // Note the half-width colons in the summary. The list writes the same label
 // with a full-width one.
-const policyHTML = `<!doctype html><meta charset="utf-8"><title>fixture</title><body>
+const policyHTMLForScripts = `<!doctype html><meta charset="utf-8"><title>fixture</title><body>
 <div class="policySummary c-box-v1 clearfix">
   <div class="row">
     <div class="pull-left col-md-6 col-xs-12">
@@ -151,7 +147,7 @@ const policyHTML = `<!doctype html><meta charset="utf-8"><title>fixture</title><
 
 func TestExtractPolicy(t *testing.T) {
 	var page policyPage
-	runScript(t, policyHTML, mustExtractPolicy(t), &page)
+	runScript(t, policyHTMLForScripts, mustPolicyScript(t), &page)
 
 	number, err := field(page.Summary, selector.LabelPolicyNumber)
 	if err != nil {
@@ -189,10 +185,10 @@ func TestExtractPolicy(t *testing.T) {
 // than pick. Which figure it would have picked depends on the order of the
 // markup, and both are plausible amounts.
 func TestExtractPolicyRefusesTwoVisibleRowsUnderOneLabel(t *testing.T) {
-	shown := strings.Replace(policyHTML, `style="display:none;"`, "", 1)
+	shown := strings.Replace(policyHTMLForScripts, `style="display:none;"`, "", 1)
 
 	var page policyPage
-	runScript(t, shown, mustExtractPolicy(t), &page)
+	runScript(t, shown, mustPolicyScript(t), &page)
 
 	if _, err := optionalField(page.Rows, selector.LabelSurrenderYen); err == nil {
 		t.Errorf("two visible rows under %s were accepted", selector.LabelSurrenderYen)
@@ -203,10 +199,10 @@ func TestExtractPolicyRefusesTwoVisibleRowsUnderOneLabel(t *testing.T) {
 // two cards and checks it matched exactly one.
 //
 // Marking only. Whether the click that follows reaches the contract is
-// navigate_test.go's job, against a site rather than a page — a click here goes
+// card_test.go's job, against a site rather than a page — a click here goes
 // nowhere, so this file cannot say anything about it.
 func TestMarkContractPicksTheRightCard(t *testing.T) {
-	twoCards := strings.Replace(listHTML, `style="display:none"`, "", 1)
+	twoCards := strings.Replace(listHTMLForScripts, `style="display:none"`, "", 1)
 
 	expr, err := selector.MarkContractScript("999-9999999")
 	if err != nil {
@@ -232,13 +228,13 @@ func TestMarkContractFindsNothingForAnUnknownNumber(t *testing.T) {
 	var res struct {
 		Matched int `json:"matched"`
 	}
-	runScript(t, listHTML, expr, &res)
+	runScript(t, listHTMLForScripts, expr, &res)
 	if res.Matched != 0 {
 		t.Errorf("matched = %d, want 0", res.Matched)
 	}
 }
 
-func mustExtractContracts(t *testing.T) string {
+func mustContractsScript(t *testing.T) string {
 	t.Helper()
 	expr, err := selector.ExtractContractsScript()
 	if err != nil {
@@ -247,7 +243,7 @@ func mustExtractContracts(t *testing.T) string {
 	return expr
 }
 
-func mustExtractPolicy(t *testing.T) string {
+func mustPolicyScript(t *testing.T) string {
 	t.Helper()
 	expr, err := selector.ExtractPolicyScript()
 	if err != nil {
@@ -287,16 +283,4 @@ func runScript(t *testing.T, html, expr string, into any) {
 	if err := json.Unmarshal(raw, into); err != nil {
 		t.Fatalf("decode the script's result: %v", err)
 	}
-}
-
-func chromeAvailable() bool {
-	for _, name := range []string{
-		"google-chrome", "google-chrome-stable", "chromium", "chromium-browser",
-		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-	} {
-		if _, err := exec.LookPath(name); err == nil {
-			return true
-		}
-	}
-	return false
 }
