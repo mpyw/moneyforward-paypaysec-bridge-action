@@ -23,7 +23,7 @@ import (
 // the limit is dropped with no error anywhere — which is how two of five
 // holdings went missing from a run that reported success.
 //
-//declscope:shared // manualasset_test.go checks names against it
+//declscope:shared(test) // manualasset_test.go checks names against it
 const maxEntryNameLength = 20
 
 // Entry is one row in the manual portfolio.
