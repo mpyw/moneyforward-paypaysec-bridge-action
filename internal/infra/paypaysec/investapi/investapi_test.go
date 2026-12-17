@@ -1,6 +1,3 @@
-// Exercises the core read flow.
-//
-//declscope:core
 package investapi
 
 import (

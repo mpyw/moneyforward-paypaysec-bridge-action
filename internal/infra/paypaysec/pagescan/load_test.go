@@ -1,6 +1,3 @@
-// Exercises the loading core against a served fake.
-//
-//declscope:core
 package pagescan
 
 import (
@@ -33,7 +30,7 @@ import (
 // agrees and a real balance is recorded as zero. settle used to return nil on
 // timeout for exactly the reason that does not hold.
 func TestLoadRefusesAPageStillLoading(t *testing.T) {
-	url, bctx := serving(t, `<!doctype html><meta charset="utf-8"><body>
+	url, bctx := servingPageToLoad(t, `<!doctype html><meta charset="utf-8"><body>
 <div class="loading_page" style="width:10px;height:10px">読み込み中</div>
 <span id="SECURITIES_VALUE_TOTAL">0円</span>
 <h3>保有銘柄</h3><div class="icon_lv1"></div>`)
@@ -51,7 +48,7 @@ func TestLoadRefusesAPageStillLoading(t *testing.T) {
 // the read's own complaint names the likely cause, and this is not the place to
 // preempt it.
 func TestLoadOnAnUnauthenticatedPage(t *testing.T) {
-	url, bctx := serving(t, `<!doctype html><meta charset="utf-8"><body>ログインしてください`)
+	url, bctx := servingPageToLoad(t, `<!doctype html><meta charset="utf-8"><body>ログインしてください`)
 
 	figures, err := Load(bctx, selector.Target{Key: "usa", URL: url})
 	if err != nil {
@@ -62,9 +59,9 @@ func TestLoadOnAnUnauthenticatedPage(t *testing.T) {
 	}
 }
 
-// serving starts a loopback server for one page and a browser to read it with,
+// servingPageToLoad starts a loopback server for one page and a browser to read it with,
 // and returns the URL and the context Load drives through.
-func serving(t *testing.T, html string) (string, context.Context) {
+func servingPageToLoad(t *testing.T, html string) (string, context.Context) {
 	t.Helper()
 	if !chromeAvailable() {
 		t.Skip("no Chrome on PATH")

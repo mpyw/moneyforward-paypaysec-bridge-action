@@ -1,11 +1,7 @@
-// Exercises the core's extraction scripts.
-//
-//declscope:core
 package pagescan
 
 import (
 	"context"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -27,11 +23,11 @@ import (
 //
 // The figures are invented. Real ones do not belong in a repository.
 
-// listPageHTML is a target page shaped like the live one, including the parts
+// listPageHTMLForScript is a target page shaped like the live one, including the parts
 // that made naive extraction fail: amounts split across child elements, the
 // catalogue of brands the account does not hold, and the 投資信託 template's
 // padded cells and title-attribute names.
-const listPageHTML = `<!doctype html><meta charset="utf-8"><title>fixture</title><body>
+const listPageHTMLForScript = `<!doctype html><meta charset="utf-8"><title>fixture</title><body>
 <div class="summary">
   <span id="SECURITIES_VALUE_TOTAL">12<span>万</span>3456<span>円</span></span>
   <span id="TOTAL_ACQUISITION_FEE_TAX_TOTAL">10<span>万</span>0000<span>円</span></span>
@@ -67,7 +63,7 @@ const listPageHTML = `<!doctype html><meta charset="utf-8"><title>fixture</title
 // TestExtractBalanceAgainstAPage runs the real script over that markup and
 // checks what Go decodes from it.
 func TestExtractBalanceAgainstAPage(t *testing.T) {
-	figures := runExtraction(t, listPageHTML)
+	figures := runExtractionScript(t, listPageHTMLForScript)
 
 	if !figures.TotalPresent || figures.TotalRaw != "12万3456円" {
 		t.Errorf("total = %q (present=%v); the nested spans should come back as one token",
@@ -124,7 +120,7 @@ func TestExtractBalanceAgainstAPage(t *testing.T) {
 // The script reports it faithfully; refusing it is Reading.Amount's job, and
 // this pins the half that has to be true for that to work.
 func TestExtractBalanceOnAPageWithoutTheHoldingsSection(t *testing.T) {
-	figures := runExtraction(t, `<!doctype html><meta charset="utf-8"><body>
+	figures := runExtractionScript(t, `<!doctype html><meta charset="utf-8"><body>
 <span id="SECURITIES_VALUE_TOTAL">12万3456円</span>`)
 
 	if !figures.TotalPresent {
@@ -143,15 +139,15 @@ func TestExtractBalanceOnAPageWithoutTheHoldingsSection(t *testing.T) {
 // TestExtractBalanceOnAnUnauthenticatedPage: no element at all is what a
 // logged-out page looks like, and it must be distinguishable from a zero.
 func TestExtractBalanceOnAnUnauthenticatedPage(t *testing.T) {
-	figures := runExtraction(t, `<!doctype html><meta charset="utf-8"><body>ログインしてください`)
+	figures := runExtractionScript(t, `<!doctype html><meta charset="utf-8"><body>ログインしてください`)
 
 	if figures.TotalPresent {
 		t.Error("a page with no total reported one; that reads downstream as a balance")
 	}
 }
 
-// runExtraction loads html into a real browser and returns what the script says.
-func runExtraction(t *testing.T, html string) Figures {
+// runExtractionScript loads html into a real browser and returns what the script says.
+func runExtractionScript(t *testing.T, html string) Figures {
 	t.Helper()
 	if !chromeAvailable() {
 		t.Skip("no Chrome on PATH")
@@ -184,16 +180,4 @@ func runExtraction(t *testing.T, html string) Figures {
 		t.Fatalf("run the extraction: %v", err)
 	}
 	return figures
-}
-
-func chromeAvailable() bool {
-	for _, name := range []string{
-		"google-chrome", "google-chrome-stable", "chromium", "chromium-browser",
-		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-	} {
-		if _, err := exec.LookPath(name); err == nil {
-			return true
-		}
-	}
-	return false
 }

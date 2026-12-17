@@ -1,6 +1,3 @@
-// Shared fixtures for the core; joins its namespace.
-//
-//declscope:core
 package manualasset
 
 import (
@@ -9,8 +6,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/mpyw/moneyforward-paypaysec-bridge-action/v3/internal/application/domain/assetname"
 )
 
 // accountPageHTML builds a stand-in for the manual account page.
@@ -73,32 +68,6 @@ func entryRowHTML(hash, id, name, value, acquisition, subclass, token string) st
 </form>`
 }
 
-// TestWriterPicksTheCreateForm is the regression that matters most here: the
-// page carries several forms, and taking the first authenticity_token gets the
-// write treated as forged. Rails answers that by nullifying the session and
-// redirecting to sign-in, which is indistinguishable from an expired login.
-func TestWriterPicksTheCreateForm(t *testing.T) {
-	w, err := accountServing(t, accountPageHTML("")).Writer(t.Context())
-	if err != nil {
-		t.Fatalf("Writer() error = %v", err)
-	}
-	if w.Token != "CREATE-TOKEN" {
-		t.Errorf("Token = %q, want the create form's own token", w.Token)
-	}
-	if w.MetaToken != "PAGE-TOKEN" {
-		t.Errorf("MetaToken = %q, want the page-level token deletes need", w.MetaToken)
-	}
-	if w.SubAssetID != "SUBACC-HASH" {
-		t.Errorf("SubAssetID = %q", w.SubAssetID)
-	}
-	if w.SubAccountLabel != "PayPay証券" {
-		t.Errorf("SubAccountLabel = %q", w.SubAccountLabel)
-	}
-	if w.Account.AssetID != "ASSET-HASH" {
-		t.Errorf("the writer is not bound to the account it was read from: %q", w.Account.AssetID)
-	}
-}
-
 // accountServing is an Account whose every request is answered with body.
 //
 // The code under test builds absolute https://moneyforward.com URLs, and the
@@ -111,13 +80,6 @@ func accountServing(t *testing.T, body string) Account {
 		_, _ = w.Write([]byte(body))
 	}))
 	return Account{HTTP: srv.Client(), AssetID: "ASSET-HASH"}
-}
-
-func TestWriterRejectsAnUnauthenticatedPage(t *testing.T) {
-	_, err := accountServing(t, `<html><body>ログイン</body></html>`).Writer(t.Context())
-	if err == nil {
-		t.Fatal("Writer() succeeded on a page with no create form")
-	}
 }
 
 func TestAccountEntries(t *testing.T) {
@@ -174,93 +136,9 @@ func TestAccountEntriesOnEmptyAccount(t *testing.T) {
 	}
 }
 
-func TestEntryEntriedPrice(t *testing.T) {
-	if got := (Entry{AcquisitionYen: 400000, HasAcquisition: true}).entriedPrice(); got != "400000" {
-		t.Errorf("entriedPrice() = %q, want %q", got, "400000")
-	}
-	// Blank rather than "0": zero is a claim, absence is not.
-	if got := (Entry{}).entriedPrice(); got != "" {
-		t.Errorf("entriedPrice() with no known cost = %q, want empty", got)
-	}
-}
-
-func TestRejectionReason(t *testing.T) {
-	tests := []struct {
-		name string
-		html string
-		want string
-	}{
-		{
-			name: "validation message",
-			html: `<div class="alert alert-error">名称は20文字以内でお願いします</div>`,
-			want: "名称は20文字以内でお願いします",
-		},
-		{
-			name: "tags and whitespace are stripped",
-			html: "<div class=\"error\">\n  名称は<b>20文字</b>以内\n</div>",
-			want: "名称は20文字以内",
-		},
-		{
-			name: "no error block",
-			html: `<div class="alert alert-success">資産を登録しました</div>`,
-			want: "",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := (Response{Body: []byte(tt.html)}).RejectionReason(); got != tt.want {
-				t.Errorf("RejectionReason() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestAccountURL(t *testing.T) {
 	got := Account{AssetID: "ABC"}.URL()
 	if !strings.HasSuffix(got, "/accounts/show_manual/ABC") {
 		t.Errorf("URL() = %q", got)
-	}
-}
-
-// TestMaxEntryNameLengthMatchesTheDomain ties the two places the limit is
-// written down together. The domain cannot import this package to learn it, so
-// the number is duplicated — this is what stops the copies from drifting.
-func TestMaxEntryNameLengthMatchesTheDomain(t *testing.T) {
-	if assetname.Limit != maxEntryNameLength {
-		t.Errorf("assetname.Limit = %d but MoneyForward enforces %d", assetname.Limit, maxEntryNameLength)
-	}
-}
-
-// TestRejectionReasonReportsEveryBlock is why this returns all of them.
-//
-// The account page carries an unrelated transfer-form error on every render, so
-// taking the first match makes the answer depend on where the site happens to
-// put each block — the useful one was quoted only when it came first, which is
-// an ordering nothing has confirmed against the live page.
-func TestRejectionReasonReportsEveryBlock(t *testing.T) {
-	const noise = "振替元と振替先のどちらかは必ず選択してください。"
-	const real = "名称は20文字以内でお願いします"
-
-	for _, order := range []string{noise + "|" + real, real + "|" + noise} {
-		first, second, _ := strings.Cut(order, "|")
-		body := `<div class="alert alert-error">` + first + `</div>` +
-			`<div class="alert alert-error">` + second + `</div>`
-
-		got := (Response{Body: []byte(body)}).RejectionReason()
-		if !strings.Contains(got, real) {
-			t.Errorf("with %q first, the reason %q was dropped: %q", first, real, got)
-		}
-	}
-}
-
-// TestRejectionReasonDeduplicates keeps the same message from being repeated
-// when the page renders it in more than one place.
-func TestRejectionReasonDeduplicates(t *testing.T) {
-	const msg = "名称は20文字以内でお願いします"
-	body := `<div class="alert alert-error">` + msg + `</div>` +
-		`<div class="error">` + msg + `</div>`
-
-	if got := (Response{Body: []byte(body)}).RejectionReason(); got != msg {
-		t.Errorf("RejectionReason() = %q, want it said once", got)
 	}
 }

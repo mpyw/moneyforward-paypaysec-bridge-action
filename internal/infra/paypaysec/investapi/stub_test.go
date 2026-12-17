@@ -1,7 +1,3 @@
-// The fixture speaks the core's endpoint contract, so it joins the core;
-// the stub itself stays package-wide for the other test namespaces.
-//
-//declscope:core
 package investapi
 
 import (
@@ -52,10 +48,8 @@ type stub struct {
 	// but the bucket is not on offer.
 	miniNotUsable bool
 
-	//declscope:private
 	referers map[string]string
-	//declscope:private
-	noName bool
+	noName   bool
 }
 
 func (s *stub) handler(t *testing.T) http.Handler {

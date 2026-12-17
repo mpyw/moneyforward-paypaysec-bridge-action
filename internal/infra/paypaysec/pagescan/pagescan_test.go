@@ -1,6 +1,3 @@
-// Exercises the core's settle logic and script wiring.
-//
-//declscope:core
 package pagescan
 
 import (
