@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	cloud.google.com/go/auth v0.24.8
-	github.com/chromedp/cdproto v0.161.4
+	github.com/chromedp/cdproto v0.162.3
 	github.com/chromedp/chromedp v0.24.8
 	github.com/google/wire v0.7.0
 	github.com/samber/lo v1.53.0
